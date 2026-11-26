@@ -1,39 +1,32 @@
 <?php
-class SpottschauBridge extends BridgeAbstract {
-	const NAME = 'Härringers Spottschau Bridge';
-	const URI = 'https://spottschau.com/';
-	const DESCRIPTION = 'Der Fußball-Comic';
-	const MAINTAINER = 'sal0max';
-	const PARAMETERS = array();
 
-	const CACHE_TIMEOUT = 3600; // 1 hour
+class SpottschauBridge extends BridgeAbstract
+{
+    const NAME = 'Härringers Spottschau';
+    const URI = 'https://spottschau.com/';
+    const DESCRIPTION = 'Returns the latest strip from the "Härringers Spottschau" comic.';
+    const MAINTAINER = 'sal0max';
 
-	public function collectData() {
-		$html = getSimpleHTMLDOM(self::URI);
+    const CACHE_TIMEOUT = 86400; // 24h
 
-		$item = array();
-		$item['uri'] = urljoin(self::URI, $html->find('div.strip>a', 0)->attr['href']);
-		$item['title'] = $html->find('div.text>h2', 0)->innertext;
+    public function collectData()
+    {
+        $html = getSimpleHTMLDOMCached(self::URI, self::CACHE_TIMEOUT);
 
-		$date = preg_replace('/.*, /', '', $item['title']);
-		$date = preg_replace('/\\d\\d\\.\\//', '', $date);
-		try {
-			$item['timestamp'] = DateTime::createFromFormat('d.m.y', $date)
-				->setTimezone(new DateTimeZone('Europe/Berlin'))
-				->setTime(0, 0)
-				->getTimestamp();
-		} catch (Throwable $ignored) {
-			$item['timestamp'] = null;
-		}
+        $strip = $html->find('div.strip > a', 0)
+            or throwServerException('Could not find the proper HTML element of the strip.');
 
-		$image = $html->find('div.strip>a>img', 0);
-		$imageUrl = urljoin(self::URI, $image->attr['src']);
-		$imageAlt = $image->attr['alt'];
+        defaultLinkTo($strip, self::URI);
+        // Get URL from image src attribute
+        $src = $strip->children(0)->src;
 
-		$item['content'] = <<<EOD
-<img src="{$imageUrl}" alt="{$imageAlt}"/>
-<br/>
-EOD;
-		$this->items[] = $item;
-	}
+        $this->items[] = [
+            'uri' => self::URI,
+            'title' => 'Strip der Woche',
+            'content' => '<img src="' . $src . '">',
+            'enclosures' => [$src],
+            'author' => 'Christoph Härringer',
+            'uid' => $src,
+            ];
+    }
 }
